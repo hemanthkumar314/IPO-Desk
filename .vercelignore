@@ -1,0 +1,9 @@
+.openai
+.dev.vars*
+.env*
+*.db
+*.db-*
+.sites-runtime
+.wrangler
+.vinext
+dist

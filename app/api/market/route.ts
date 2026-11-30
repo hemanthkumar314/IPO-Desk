@@ -1,0 +1,3 @@
+import {getMarket as legacyMarket,getDetail as legacyDetail} from '../../../lib/legacy-market';
+import {getMarket,getDetail} from '../../../lib/market';
+export async function GET(req:Request){try{const id=new URL(req.url).searchParams.get('id');if(id&&!/^[a-z0-9-]{1,180}$/.test(id))return Response.json({error:'Invalid IPO'},{status:400});const legacy=new URL(req.url).searchParams.get('legacy')==='1';return Response.json(id?await (legacy?legacyDetail:getDetail)(id):await (legacy?legacyMarket:getMarket)(),{headers:{'Cache-Control':'public, max-age=30'}});}catch(e){return Response.json({error:(e as Error).message},{status:503,headers:{'Cache-Control':'no-store'}});}}

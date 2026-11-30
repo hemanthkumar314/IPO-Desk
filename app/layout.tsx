@@ -1,0 +1,4 @@
+import type {Metadata,Viewport} from 'next';import './globals.css';
+export const metadata:Metadata={title:'IPO Desk — Your IPOs, in one place',description:'Mainboard and SME IPOs, source-timestamped GMP, and your family’s allotments.',manifest:'/manifest.webmanifest',applicationName:'IPO Desk',appleWebApp:{capable:true,title:'IPO Desk',statusBarStyle:'black'},icons:{icon:'/icons/icon-192.png',apple:'/icons/icon-192.png'}};
+export const viewport:Viewport={width:'device-width',initialScale:1,themeColor:'#0c1318'};
+export default function Layout({children}:{children:React.ReactNode}){return <html lang="en"><body>{children}</body></html>;}

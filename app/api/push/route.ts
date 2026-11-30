@@ -1,0 +1,4 @@
+import {publicPushKey,pushReady,updateDevice} from '../../../lib/push';
+const headers={'Cache-Control':'no-store, private'};
+export async function GET(){return Response.json({configured:pushReady(),publicKey:publicPushKey()||null},{headers});}
+export async function POST(req:Request){if(req.headers.get('origin')!==new URL(req.url).origin)return Response.json({error:'Invalid origin'},{status:403,headers});try{const raw=await req.text();if(raw.length>12000)return Response.json({error:'Request too large'},{status:413,headers});const data=JSON.parse(raw);const token=req.headers.get('authorization')?.replace(/^Bearer /,'')||'';return Response.json(await updateDevice(token,data),{headers});}catch(e){return Response.json({error:e instanceof Error?e.message:'Push request failed'},{status:400,headers});}}
