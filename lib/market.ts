@@ -16,4 +16,11 @@ export function parseDetail(source:string,ipo:any){const r=parseResponse(source)
  const bids=(r.biddingData?.ipoBiddingData||[]).filter((b:any)=>b.bid_date).sort((a:any,b:any)=>{const stamp=(v:any)=>Date.parse(String(v).replace(/(\d)(st|nd|rd|th)\b/gi,'$1')+' UTC')||0;return stamp(b.bid_date)-stamp(a.bid_date);});const latest=bids[0];const lotSize=num(d.market_lot_size),minimum=num(d.minimum_order_quantity);const base=ORIGIN+'/ipo/'+ipo.slug+'/'+ipo.sourceId+'/';
  return {source:'InvestorGain',lotSize,minLots:lotSize&&minimum?Math.max(1,minimum/lotSize):1,history,year,openDate:date(d.issue_open_date),closeDate:date(d.issue_extend_close_date)||date(d.issue_close_date),allotmentDate:date(d.timetable_boa_dt)||date(d.basic_of_allotment_dt),listingDate:date(d.timetable_listing_dt),priceBand:(num(d.issue_price_upper)||0)>0&&(num(d.issue_price_lower)||0)>0?'₹'+Number(d.issue_price_lower)+' to ₹'+Number(d.issue_price_upper)+' Per Share':d.issue_price?plain(d.issue_price)+' Per Share':null,price:num(d.issue_price_upper)||ipo.price,registrar:r.registrarInfo?.[0]?.registrar_name||null,registrarUrl:null,subscription:latest?{overall:num(latest.total),retail:num(latest.rii),period:'As of '+latest.bid_date}:null,subscriptionUrl:ORIGIN+'/subscription/'+ipo.slug+'/'+ipo.sourceId+'/',subscriptionFetchedAt:new Date().toISOString(),url:ipo.url,detailsUrl:base};}
 export const getMarket=()=>cached('investorgain:list:v2',async()=>({ipos:parseList(await html(MASTER)),source:'InvestorGain',sourceUrl:MASTER}));
-export async function getDetail(id:string){const list=await getMarket(),ipo=list.ipos.find((i:any)=>i.id===id);if(!ipo)throw Error('IPO not found');return cached('investorgain:detail:v2:'+ipo.sourceId,async()=>parseDetail(await html(ipo.url),ipo));}
+export async function getDetail(id:string) {
+  const list=await getMarket();
+  const ipo=list.ipos.find((entry:any)=>entry.id===id);
+  if(!ipo) throw Error('IPO not found');
+  const detailsUrl=safeUrl('/ipo/'+ipo.slug+'/'+ipo.sourceId+'/');
+  // The GMP page now loads its data in the browser. The company page embeds it.
+  return cached('investorgain:detail:v2:'+ipo.sourceId,async()=>parseDetail(await html(detailsUrl),ipo));
+}
