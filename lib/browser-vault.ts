@@ -12,7 +12,14 @@ else if(b.action==='copyPan'){const p=d.pans.find(p=>p.id===b.id);if(!p)throw Er
 else if(b.action==='deletePan'){d.pans=d.pans.filter(p=>p.id!==b.id);d.results=d.results.filter(r=>r.panId!==b.id);}
 else if(b.action==='watch')d.watchlist=d.watchlist.includes(b.id)?d.watchlist.filter(id=>id!==b.id):[...d.watchlist,b.id];
 else if(b.action==='preferences'){for(const k of ['gmp','dates','allotments'])if(typeof b.preferences?.[k]==='boolean')d.preferences[k]=b.preferences[k];}
-else if(b.action==='registrarResult'){const r=b.result;if(!r||r.source!=='KFintech'||!/^kfin:\d+$/.test(r.ipoId)||!d.pans.some(p=>p.id===r.panId)||!['Allotted','Not allotted','No application found'].includes(r.status))throw Error('Invalid registrar result');if(r.shares!=null&&(!Number.isInteger(r.shares)||r.shares<0))throw Error('Invalid share count');d.results=d.results.filter(x=>!(x.ipoId===r.ipoId&&x.panId===r.panId));d.results.push({ipoId:r.ipoId,ipoName:String(r.ipoName).slice(0,160),panId:r.panId,status:r.status,shares:r.shares,appliedShares:r.appliedShares,lotSize:r.lotSize,lotsAllotted:r.lotsAllotted,updatedAt:r.checkedAt,source:'KFintech'});}
+else if(b.action==='registrarResult'){
+  const r=b.result;
+  const validSource=r?.source==='MUFG'?/^mufg:\d+$/.test(r.ipoId):r?.source==='KFintech'&&/^kfin:\d+$/.test(r.ipoId);
+  if(!validSource||!d.pans.some(p=>p.id===r.panId)||!['Allotted','Not allotted','No application found'].includes(r.status))throw Error('Invalid registrar result');
+  if(r.shares!=null&&(!Number.isSafeInteger(r.shares)||r.shares<0))throw Error('Invalid share count');
+  d.results=d.results.filter(x=>!(x.ipoId===r.ipoId&&x.panId===r.panId));
+  d.results.push({ipoId:r.ipoId,ipoName:String(r.ipoName).slice(0,160),panId:r.panId,status:r.status,shares:r.shares,appliedShares:r.appliedShares,lotSize:r.lotSize,lotsAllotted:r.lotsAllotted,updatedAt:r.checkedAt,source:r.source});
+}
 else if(b.action==='result'){if(!d.pans.some(p=>p.id===b.panId)||!['Allotted','Not allotted','Pending','No application found'].includes(b.status))throw Error('Invalid result');const shares=b.shares==null||b.shares===''?null:Number(b.shares);if(shares!==null&&(!Number.isInteger(shares)||shares<0||shares>10000000))throw Error('Invalid share quantity');d.results=d.results.filter(r=>!(r.ipoId===b.ipoId&&r.panId===b.panId));d.results.push({ipoId:b.ipoId,panId:b.panId,status:b.status,shares:b.status==='Allotted'?shares:null,updatedAt:new Date().toISOString(),source:'Manually recorded'});}
 else throw Error('Unknown action');await write(database,k,d);}
 return{...d,pans:d.pans.map(({pan,...p})=>p)};}
