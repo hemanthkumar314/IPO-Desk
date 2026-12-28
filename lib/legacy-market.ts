@@ -1,12 +1,18 @@
+export async function previousReadings(keys:string[]) {
+  const db = getDb();
+  const records = await db.select().from(market).where(inArray(market.key,keys));
+  return records.sort((a,b)=>b.fetchedAt.localeCompare(a.fetchedAt)).map(row=>JSON.parse(row.data));
+}
+
 import {parseSubscription} from './subscription';
-import {getDb} from '../db'; import {market} from '../db/schema'; import {eq} from 'drizzle-orm';
+import {getDb} from '../db'; import {market} from '../db/schema'; import {eq,inArray} from 'drizzle-orm';
 export const MASTER='https://ipowatch.in/ipo-grey-market-premium-latest-ipo-gmp/';
 export const plain=(s:string)=>s.replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&#8211;|&ndash;/g,'–').replace(/&#8217;/g,"'").replace(/&nbsp;|&#160;/g,' ').replace(/\s+/g,' ').trim();
-const rows=(s:string)=>[...s.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m=>[...m[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c=>c[1]));
+export const rows=(s:string)=>[...s.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m=>[...m[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c=>c[1]));
 const num=(s:string)=>{const n=plain(s).replace(/,/g,'').match(/-?\d+(?:\.\d+)?/);return n?Number(n[0]):null;};
-const tables=(s:string)=>[...s.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/gi)].map(m=>m[0]);
+export const tables=(s:string)=>[...s.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/gi)].map(m=>m[0]);
 const sourceUrl=(s:string)=>{const u=new URL(s,'https://ipowatch.in');if(u.origin!=='https://ipowatch.in')throw Error('Invalid source');return u.href;};
-async function html(url:string){const r=await fetch(sourceUrl(url),{signal:AbortSignal.timeout(15000),headers:{'User-Agent':'IPODesk/1.0 (personal IPO dashboard)'}});if(!r.ok)throw Error('Source returned '+r.status);const s=await r.text();if(s.length>2500000)throw Error('Unexpected source size');return s;}
+export async function html(url:string){const r=await fetch(sourceUrl(url),{signal:AbortSignal.timeout(15000),headers:{'User-Agent':'IPODesk/1.0 (personal IPO dashboard)'}});if(!r.ok)throw Error('Source returned '+r.status);const s=await r.text();if(s.length>2500000)throw Error('Unexpected source size');return s;}
 export function parseList(s:string){const result:any[]=[];for(const t of tables(s)){const type=t.includes('tablepress-21')?'Mainboard':t.includes('tablepress-9')?'SME':null;if(!type)continue;for(const c of rows(t).slice(1)){if(c.length<6)continue;const href=c[0].match(/href=["']([^"']+)/)?.[1];const name=c[0].match(/<a[^>]*>([\s\S]*?)<\/a>/)?.[1];if(!href||!name)continue;const url=sourceUrl(href);result.push({id:new URL(url).pathname.split('/').filter(Boolean)[0],name:plain(name),type,status:plain(c[0]).includes('Upcoming')?'Upcoming':plain(c[0]).includes('Closed')?'Closed':'Open',gmp:num(c[1]),price:num(c[3]),gain:num(plain(c[4]).split('(')[1]||''),dates:plain(c[5]),url,trend:c[2].includes('🔴')?'down':c[2].includes('🟢')?'up':'flat'});}}if(!result.length)throw Error('Source format changed; no IPOs found');return result;}
 function date(s:string|undefined){if(!s)return null;const d=new Date(s+' UTC');return Number.isNaN(d.valueOf())?null:d.toISOString().slice(0,10);}
 export function parseDetail(s:string,full:string=''){const all=tables(s);const table=all.find(t=>/Last Updated/i.test(t)&&/IPO GMP/i.test(t));const fields:Record<string,string>={};for(const t of [...all,...tables(full)])for(const c of rows(t))if(c.length===2)fields[plain(c[0]).replace(/:$/,'').trim()]=plain(c[1]);const openDate=date(fields['IPO Open Date']);const closeDate=date(fields['IPO Close Date']);const year=Number((closeDate||openDate||s.match(/"dateModified":"(\d{4})/)?.[1]||new Date().getFullYear()).toString().slice(0,4));

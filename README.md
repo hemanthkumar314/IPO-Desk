@@ -1,6 +1,6 @@
 # IPO Desk
 
-IPO Desk is a mobile-friendly dashboard for Indian Mainboard and SME IPOs. It shows IPO dates, lot sizes, subscription rates, and grey market premium (GMP) history from InvestorGain. [Open IPO Desk](https://ipo-desk-two.vercel.app)
+IPO Desk is a mobile-friendly dashboard for Indian Mainboard and SME IPOs. It shows IPO dates, lot sizes, subscription rates, and grey market premium (GMP) history for each issue. [Open IPO Desk](https://ipo-desk-two.vercel.app)
 
 - Explore and sort open, upcoming, and closed IPOs.
 - View issue details, daily GMP, and estimated gain per lot.
@@ -9,9 +9,19 @@ IPO Desk is a mobile-friendly dashboard for Indian Mainboard and SME IPOs. It sh
 
 The app uses Next.js, TypeScript, and a Turso database on Vercel. Background phone notifications require push credentials and a scheduler.
 
-## InvestorGain market data
+## Dashboard timing and filters
 
-The dashboard gets its IPO list from InvestorGain’s live GMP report. Each IPO snapshot reads GMP history, lot size, issue dates, and subscription figures from the corresponding InvestorGain company detail page. Fields appear as available when InvestorGain publishes them. [InvestorGain live IPO report](https://www.investorgain.com/report/ipo-gmp-live/331/)
+Subscription status follows Indian Standard Time (IST). An IPO moves from **Upcoming** to **Open** at 10:00 am on its opening date and to **Closed** at 5:00 pm on its closing date.
+
+**All IPOs** and **Closed** include closed issues only when their scheduled allotment date is today or one of the previous nine calendar days in India. Closed issues with future or missing allotment dates are excluded from both tabs. You can still find older saved issues in **Watchlist** while they remain in the market feed.
+
+## Market data and GMP history
+
+[InvestorGain](https://www.investorgain.com/report/ipo-gmp-live/331/) supplies listings, issue dates, price bands, lot sizes, subscription figures and GMP history. The importer locates report columns by their headings. When GMP data is incomplete, IPO Desk checks [IPOWatch](https://ipowatch.in/), [IPOGyani](https://ipogyani.com/) and [IPO Master](https://ipomaster.net/) for dated readings. The snapshot identifies the quote source and marks cached readings.
+
+- Estimated gain per lot equals GMP per share multiplied by shares per lot. The percentage uses the upper issue price as the denominator.
+- The chart keeps one point per reported date. A single reading appears as one point. Missing dates stay blank, and an explicit ₹0 reading appears as zero.
+- GMP is an unofficial market estimate. Actual listing prices can differ.
 
 ## Check MUFG allotments
 

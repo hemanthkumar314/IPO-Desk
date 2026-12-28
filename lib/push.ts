@@ -31,8 +31,8 @@ const normalized=(s:string)=>s.toLowerCase().replace(/\blimited\b|\bltd\b|\bipo\
 export function deviceEvents(device:any,ipos:any[],details:Record<string,any>,catalogue:any,now=new Date()){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);const part=(type:string)=>parts.find(p=>p.type===type)!.value;const date=part('year')+'-'+part('month')+'-'+part('day'),hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',hourCycle:'h23'}).format(now));const notes:any[]=[];const previous={...device.previous};
  for(const ipo of ipos){if(!device.watchlist.includes(ipo.id))continue;const dt=details[ipo.id];if(!dt||dt.stale||dt.error)continue;const reading=dt.history?.[0];
- if(device.preferences.gmp&&reading?.gmp!=null&&previous[ipo.id]!=null&&previous[ipo.id]!==reading.gmp)notes.push({id:ipo.id+':gmp:'+reading.date+':'+reading.time+':'+reading.gmp,ipoId:ipo.id,text:ipo.name+' GMP is now ₹'+reading.gmp});
- if(reading?.gmp!=null)previous[ipo.id]=reading.gmp;
+ if(device.preferences.gmp&&reading?.gmp!=null&&!reading.archived&&previous[ipo.id]!=null&&previous[ipo.id]!==reading.gmp)notes.push({id:ipo.id+':gmp:'+reading.date+':'+reading.time+':'+reading.gmp,ipoId:ipo.id,text:ipo.name+' GMP is now ₹'+reading.gmp});
+ if(reading?.gmp!=null&&!reading.archived)previous[ipo.id]=reading.gmp;
  if(hour>=8)for(const [field,title,enabled] of [['openDate','opens today',device.preferences.dates],['closeDate','closes today',device.preferences.dates],['allotmentDate','has its scheduled allotment today',device.preferences.allotments]] as any[])if(enabled&&dt[field]===date)notes.push({id:ipo.id+':'+field+':'+date,ipoId:ipo.id,text:ipo.name+' '+title});
  if(device.preferences.allotments&&catalogue?.catalogueMode==='live'&&!catalogue.stale&&catalogue.ipos.some((i:any)=>normalized(i.name)===normalized(ipo.name)))notes.push({id:ipo.id+':kfin-published',ipoId:ipo.id,text:ipo.name+' is available for allotment checks on KFintech'});
  }return {notes:notes.filter(n=>!device.sent.includes(n.id)),previous};
