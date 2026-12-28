@@ -1,7 +1,7 @@
 export async function previousReadings(keys:string[]) {
   const db = getDb();
   const records = await db.select().from(market).where(inArray(market.key,keys));
-  return records.sort((a,b)=>b.fetchedAt.localeCompare(a.fetchedAt)).map(row=>JSON.parse(row.data));
+  return records.sort((a,b)=>b.fetchedAt.localeCompare(a.fetchedAt)).map(row=>({...JSON.parse(row.data),fetchedAt:row.fetchedAt}));
 }
 
 import {parseSubscription} from './subscription';
