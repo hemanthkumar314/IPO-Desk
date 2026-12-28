@@ -1,6 +1,8 @@
 # Deploy IPO Desk on Vercel
 
-Use this folder as the Vercel project root. Vercel should detect Next.js and run `npm run build`.
+The production project tracks [IPO-Desk on GitHub](https://github.com/hemanthkumar314/IPO-Desk). Each push to `main` triggers a Vercel build from the repository root using `npm run build`. Successful builds publish to [IPO Desk](https://ipo-desk-two.vercel.app/).
+
+To check a release, open [Vercel Deployments](https://vercel.com/hemanths-projects-41a6c85c/ipo-desk/deployments) and compare the production commit with the latest commit on `main`.
 
 1. Create or connect a Turso database. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as server environment variables for each deployment environment.
 2. Run `npm run db:migrate` with the same database URL and token injected in the terminal. This applies the schema to an empty database and records which migrations ran.
