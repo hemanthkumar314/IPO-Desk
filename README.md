@@ -17,7 +17,7 @@ Subscription status follows Indian Standard Time (IST). An IPO moves from **Upco
 
 ## Market data and GMP history
 
-[InvestorGain](https://www.investorgain.com/report/ipo-gmp-live/331/) supplies listings, issue dates, price bands, lot sizes, subscription figures and GMP history. The importer locates report columns by their headings. When GMP data is incomplete, IPO Desk checks [IPOWatch](https://ipowatch.in/), [IPOGyani](https://ipogyani.com/) and [IPO Master](https://ipomaster.net/) for dated readings. The snapshot identifies the quote source and marks cached readings.
+[InvestorGain](https://www.investorgain.com/report/ipo-gmp-live/331/) supplies listings, issue dates, price bands, lot sizes, subscription figures and GMP history. The importer locates report columns by their headings. On each uncached detail refresh, IPO Desk compares dated GMP readings from InvestorGain, [IPOWatch](https://ipowatch.in/), [IPOGyani](https://ipogyani.com/) and [IPO Master](https://ipomaster.net/). Each chart date uses the latest available quote in Indian Standard Time. A timed quote wins over a date-only quote on the same day. Exact ties favor live readings, then InvestorGain, IPOWatch, IPOGyani and IPO Master in that order. The dashboard shows the winning publisher and marks a saved reading as **Last known** when newer data is unavailable. The snapshot identifies the quote source and marks cached readings.
 
 - Estimated gain per lot equals GMP per share multiplied by shares per lot. The percentage uses the upper issue price as the denominator.
 - The chart keeps one point per reported date. A single reading appears as one point. Missing dates stay blank, and an explicit ₹0 reading appears as zero.

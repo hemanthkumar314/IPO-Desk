@@ -36,6 +36,18 @@ export function dailyQuotes(html:string,issue:{name:string,price:number,openDate
       }
     }
   }
+  // Only attach a summary clock to the matching daily quote, never to older rows.
+  const summary=plain(html.match(/<h1[^>]*>[\s\S]{0,5000}/i)?.[0]||'');
+  const update=summary.match(/Last updated (\d{1,2} [A-Za-z]{3} \d{4}), (\d{1,2}:\d{2} [AP]M) IST/i);
+  const premium=summary.match(/GMP is ([+-]?)₹([\d,.]+).*?as of (\d{1,2} [A-Za-z]{3} \d{4}),/i);
+  if(update && premium && update[1]===premium[3]){
+    const instant=new Date(update[1]+' '+update[2]+' GMT+0530');
+    const point=days.get(instant.toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'}));
+    if(point && point.time==='Not supplied' && instant.getTime()<=Date.now() && point.gmp===Number(premium[1]+premium[2].replace(/,/g,''))){
+      point.time=instant.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'});
+      point.stamp=instant.getTime();
+    }
+  }
   return [...days.values()];
 }
 
@@ -51,23 +63,22 @@ const publishers:Record<string,{slug:string,name:string}>={
   'ipomaster.net/mehta-hitech-ipo':{slug:'mehta-hitech-industries-ipo',name:'Mehta Hitech Industries'},
 };
 
-export async function quoteFallback(issue:any){
-  const watch=await watchFallback(issue).catch(()=>null);
-  if(watch?.points.length) return {...watch,source:'IPOWatch'};
+async function publisher(issue:any,source:string,host:string){
   if(!issue.openDate || !issue.price || !/^[a-z0-9-]+$/.test(issue.slug)) return null;
-  for(const [source,host] of [['IPOGyani','ipogyani.com'],['IPO Master','ipomaster.net']]){
-    const alias=publishers[host+'/'+issue.slug];
-    const slug=alias?.slug??issue.slug;
-    const url='https://'+host+'/ipo/'+slug+'/gmp';
-    try{
-      const response=await fetch(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5500),headers:{'User-Agent':'Mozilla/5.0'}});
-      if(!response.ok) continue;
-      const page=await response.text();
-      const points=dailyQuotes(page,{...issue,name:alias?.name??issue.name});
-      if(points.length) return {url,source,points};
-    }catch{
-      // Try the next publisher if this one is unreachable.
-    }
-  }
-  return null;
+  const alias=publishers[host+'/'+issue.slug];
+  const slug=alias?.slug??issue.slug;
+  const url='https://'+host+'/ipo/'+slug+'/gmp';
+  const response=await fetch(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5500),headers:{'User-Agent':'Mozilla/5.0'}});
+  if(!response.ok) return null;
+  const points=dailyQuotes(await response.text(),{...issue,name:alias?.name??issue.name});
+  return points.length ? {url,source,points} : null;
+}
+
+export async function quoteSources(issue:any){
+  const results=await Promise.all([
+    watchFallback(issue).then(result=>result && {...result,source:'IPOWatch'}).catch(()=>null),
+    publisher(issue,'IPOGyani','ipogyani.com').catch(()=>null),
+    publisher(issue,'IPO Master','ipomaster.net').catch(()=>null),
+  ]);
+  return results.filter(result=>result!==null);
 }

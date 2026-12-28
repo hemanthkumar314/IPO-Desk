@@ -1,4 +1,4 @@
-import {quoteFallback} from './dated-gmp';
+import {quoteSources} from './dated-gmp';
 import {cached,previousReadings} from './legacy-market';
 export {cached} from './legacy-market';
 export const MASTER='https://www.investorgain.com/report/ipo-gmp-live/331/';
@@ -65,7 +65,7 @@ export function parseList(source:string) {
 }
 // Decode only JSON data carried by Next.js. Never execute source scripts.
 export function parseResponse(source:string){const chunks:string[]=[];for(const m of source.matchAll(/self\.__next_f\.push\((\[[\s\S]*?\])\)<\/script>/g)){try{const a=JSON.parse(m[1]);if(a[0]===1&&typeof a[1]==='string')chunks.push(a[1]);}catch{}}const s=chunks.join(''),marker=s.indexOf('"response":');if(marker<0)throw Error('InvestorGain IPO data not found');const start=marker+11;let depth=0,quoted=false,escaped=false;for(let i=start;i<s.length;i++){const c=s[i];if(quoted){if(escaped)escaped=false;else if(c==='\\')escaped=true;else if(c==='"')quoted=false;}else if(c==='"')quoted=true;else if(c==='{')depth++;else if(c==='}'&&--depth===0){const r=JSON.parse(s.slice(start,i+1));if(!r.ipoData?.length)throw Error('InvestorGain IPO data incomplete');return r;}}throw Error('InvestorGain IPO data incomplete');}
-export function parseDetail(source:string,ipo:any){const r=parseResponse(source),d=r.ipoData[0];if(String(d.id)!==String(ipo.sourceId))throw Error('InvestorGain IPO identifier mismatch');const year=Number(String(d.issue_close_date||d.issue_open_date||new Date().getFullYear()).slice(0,4));const history=(r.gmpData||[]).map((g:any)=>{const iso=date(g.gmp_date,year);return {date:iso?new Date(iso+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',timeZone:'UTC'}):g.gmp_date,isoDate:iso,gmp:num(g.gmp),gain:num(g.gmp_percent_calc),time:String(g.last_updated||'').match(/(\d{1,2}:\d{2}(?::\d{2})?)/)?.[1]||'Not supplied',trend:'flat'};}).sort((a:any,b:any)=>(b.isoDate||'').localeCompare(a.isoDate||''));for(let i=0;i<history.length-1;i++)history[i].trend=history[i].gmp>history[i+1].gmp?'up':history[i].gmp<history[i+1].gmp?'down':'flat';
+export function parseDetail(source:string,ipo:any){const r=parseResponse(source),d=r.ipoData[0];if(String(d.id)!==String(ipo.sourceId))throw Error('InvestorGain IPO identifier mismatch');const year=Number(String(d.issue_close_date||d.issue_open_date||new Date().getFullYear()).slice(0,4));const history=(r.gmpData||[]).map((g:any)=>{const iso=date(g.gmp_date,year);return {date:iso?new Date(iso+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',timeZone:'UTC'}):g.gmp_date,isoDate:iso,gmp:num(g.gmp),gain:num(g.gmp_percent_calc),time:quoteTime(g.last_updated||g.last_updated_gmp),trend:'flat'};}).sort((a:any,b:any)=>(b.isoDate||'').localeCompare(a.isoDate||''));for(let i=0;i<history.length-1;i++)history[i].trend=history[i].gmp>history[i+1].gmp?'up':history[i].gmp<history[i+1].gmp?'down':'flat';
  const bids=(r.biddingData?.ipoBiddingData||[]).filter((b:any)=>b.bid_date).sort((a:any,b:any)=>{const stamp=(v:any)=>Date.parse(String(v).replace(/(\d)(st|nd|rd|th)\b/gi,'$1')+' UTC')||0;return stamp(b.bid_date)-stamp(a.bid_date);});const latest=bids[0];const lotSize=num(d.market_lot_size),minimum=num(d.minimum_order_quantity);const base=ORIGIN+'/ipo/'+ipo.slug+'/'+ipo.sourceId+'/';
  return {source:'InvestorGain',lotSize,minLots:lotSize&&minimum?Math.max(1,minimum/lotSize):1,history,year,openDate:date(d.issue_open_date),closeDate:date(d.issue_extend_close_date)||date(d.issue_close_date),allotmentDate:date(d.timetable_boa_dt)||date(d.basic_of_allotment_dt),listingDate:date(d.timetable_listing_dt),priceBand:(num(d.issue_price_upper)||0)>0&&(num(d.issue_price_lower)||0)>0?'₹'+Number(d.issue_price_lower)+' to ₹'+Number(d.issue_price_upper)+' Per Share':d.issue_price?plain(d.issue_price)+' Per Share':null,price:num(d.issue_price_upper)||ipo.price,registrar:r.registrarInfo?.[0]?.registrar_name||null,registrarUrl:null,subscription:latest?{overall:num(latest.total),retail:num(latest.rii),period:'As of '+latest.bid_date}:null,subscriptionUrl:ORIGIN+'/subscription/'+ipo.slug+'/'+ipo.sourceId+'/',subscriptionFetchedAt:new Date().toISOString(),url:ipo.url,detailsUrl:base};}
 type PremiumRow = {
@@ -76,47 +76,60 @@ type PremiumRow = {
   time:string;
   trend:string;
   source?:string;
+  sourceUrl?:string;
   archived?:boolean;
   observedAt?:string;
 };
 
-export function mergeGmp(ipo:any, detail:any, watch:Awaited<ReturnType<typeof quoteFallback>>, prior:any[] = []) {
+function quoteTime(value:string) {
+  const match=String(value||'').match(/(?:^|[T\s])(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AP]M)?\b/i);
+  if(!match) return 'Not supplied';
+  let hour=Number(match[1]);
+  if(hour>23 || Number(match[2])>59 || Number(match[3]||0)>59 || (match[4] && (hour<1||hour>12))) return 'Not supplied';
+  if(match[4]) hour=hour%12+(match[4].toUpperCase()==='PM'?12:0);
+  return String(hour).padStart(2,'0')+':'+match[2]+(match[3]?':'+match[3]:'');
+}
+
+export function mergeGmp(ipo:any, detail:any, reports:Awaited<ReturnType<typeof quoteSources>>, prior:any[] = []) {
   const price=detail.price??ipo.price;
   const readings=new Map<string,PremiumRow>();
-  const add=(isoDate:string, gmp:number, time:string, source:string, gain:number|null=null)=>{
-    if (!isoDate || !Number.isFinite(gmp) || readings.has(isoDate)) return;
-    readings.set(isoDate,{
-      isoDate, date:new Date(isoDate+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',timeZone:'UTC'}),
-      gmp, gain:gain??(price>0?gmp/price*100:null), time, source, trend:'flat'
-    });
-  };
-  for (const point of detail.history) {
-    if (point.gmp!=null && point.isoDate) add(point.isoDate,point.gmp,point.time,'InvestorGain',point.gain);
-  }
-  const latestDate=detail.history[0]?.isoDate;
-  const reportDate=date(ipo.updatedOn?.split(/\s+\d{1,2}:/)[0],detail.year);
-  if (ipo.gmp!=null && reportDate && (!latestDate || reportDate>=latestDate)) {
-    add(reportDate,ipo.gmp,ipo.updatedOn.match(/\d{1,2}:\d{2}/)?.[0]||'Not supplied','InvestorGain');
-  }
   const listing=detail.listingDate||ipo.listingDate;
   const opening=detail.openDate||ipo.openDate;
-  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'});
-  for (const point of watch?.points||[]) {
-    if (point.isoDate>today || (listing && point.isoDate>listing)) continue;
-    if (opening && point.isoDate<new Date(Date.parse(opening)-90*86400000).toISOString().slice(0,10)) continue;
-    add(point.isoDate,point.gmp,point.time,watch!.source);
+  const now=Date.now();
+  const rank=(t:string)=>t==='Not supplied'?'':t.length===5?t+':00':t;
+  const add=(point:Pick<PremiumRow,"isoDate"|"time"|"gmp"> & {gain?:number|null},source:string,sourceUrl:string,archived=false,observedAt?:string)=>{
+    const {isoDate,gmp}=point;
+    if(!isoDate || gmp==null || !Number.isFinite(gmp) || (listing && isoDate>listing)) return;
+    const day=Date.parse(isoDate+'T00:00:00Z');
+    if(!Number.isFinite(day) || new Date(day).toISOString().slice(0,10)!==isoDate || (opening && day<Date.parse(opening)-90*86400000)) return;
+    const time=quoteTime(point.time);
+    const clock=time==='Not supplied'?'00:00':time;
+    if(Date.parse(isoDate+'T'+clock+'+05:30')>now) return;
+    const existing=readings.get(isoDate);
+    if(existing){
+      // A date-only report cannot displace a timed quote. Prefer live data on exact ties.
+      const order=rank(time).localeCompare(rank(existing.time));
+      if(order<0 || (order===0 && (!existing.archived || archived))) return;
+    }
+    readings.set(isoDate,{
+      isoDate,date:new Date(day).toLocaleDateString('en-GB',{day:'numeric',month:'long',timeZone:'UTC'}),
+      gmp,gain:price>0?gmp/price*100:point.gain??null,time,source,sourceUrl,trend:'flat',
+      ...(archived?{archived:true,observedAt}:{}),
+    });
+  };
+  for(const point of detail.history) add(point,'InvestorGain',detail.detailsUrl||ipo.url);
+  const reportDate=date(ipo.updatedOn?.split(/\s+\d{1,2}:/)[0],detail.year);
+  if(ipo.gmp!=null && reportDate){
+    add({isoDate:reportDate,gmp:ipo.gmp,time:ipo.updatedOn},'InvestorGain',ipo.url);
   }
-  for (const saved of prior) {
-    if (saved.url!==ipo.url) continue;
-    for (const point of saved.history||[]) {
-      if (!point.isoDate || point.gmp==null || readings.has(point.isoDate)) continue;
-      if (point.isoDate>today || (listing && point.isoDate>listing)) continue;
-      add(point.isoDate,point.gmp,point.time,point.source||'InvestorGain',point.gain);
-      const restored=readings.get(point.isoDate);
-      if(restored) {
-        restored.archived=true;
-        restored.observedAt=point.observedAt||saved.fetchedAt;
-      }
+  for(const report of reports){
+    for(const point of report.points) add(point,report.source,report.url);
+  }
+  for(const saved of prior){
+    if(saved.url!==ipo.url) continue;
+    for(const point of saved.history||[]){
+      const link=point.sourceUrl||(point.source===saved.watchSource?saved.watchUrl:null);
+      add(point,point.source||'InvestorGain',link,true,point.observedAt||saved.fetchedAt);
     }
   }
   const history=[...readings.values()].sort((a,b)=>String(b.isoDate).localeCompare(String(a.isoDate)));
@@ -124,9 +137,9 @@ export function mergeGmp(ipo:any, detail:any, watch:Awaited<ReturnType<typeof qu
     const current=history[i].gmp!, previous=history[i+1].gmp!;
     history[i].trend=current>previous?'up':current<previous?'down':'flat';
   }
-  const savedSource=history[0]?.archived && prior.find(saved=>saved.url===ipo.url && saved.watchSource===history[0].source && saved.watchUrl);
-  const watchUrl=savedSource?.watchUrl ?? (history.some(point=>point.source===watch?.source)?watch?.url:null);
-  return {...detail,history,watchUrl,watchSource:savedSource?.watchSource??watch?.source,price,lotSize:detail.lotSize??ipo.lotSize};
+  const latest=history[0];
+  const watchUrl=latest?.source!=='InvestorGain'?latest?.sourceUrl:null;
+  return {...detail,history,watchUrl,watchSource:latest?.source,price,lotSize:detail.lotSize??ipo.lotSize};
 }
 
 export const getMarket=()=>cached('investorgain:list:v3',async()=>({ipos:parseList(await html(MASTER)),source:'InvestorGain',sourceUrl:MASTER}));
@@ -135,23 +148,18 @@ export async function getDetail(id:string) {
   const ipo=list.ipos.find((entry:any)=>entry.id===id);
   if(!ipo) throw Error('IPO not found');
   const detailsUrl=safeUrl('/ipo/'+ipo.slug+'/'+ipo.sourceId+'/');
-  const savedQuotes=()=>previousReadings(['v7','v6','v5','v4','v3','v2'].map(version=>'investorgain:detail:'+version+':'+ipo.sourceId));
-  const primary=await cached('investorgain:detail:v7:'+ipo.sourceId,async()=>{
-    const detail=parseDetail(await html(detailsUrl),ipo);
-    const needsQuotes=detail.history.length<2 || detail.history.some((point:PremiumRow)=>point.gmp==null);
-    const [watch,prior]=await Promise.all([
-      needsQuotes ? quoteFallback({...ipo,price:detail.price??ipo.price,openDate:detail.openDate||ipo.openDate}).catch(()=>null) : null,
-      savedQuotes(),
+  const key='investorgain:detail:v8:'+ipo.sourceId;
+  return cached(key,async()=>{
+    const [detail,reports,prior]=await Promise.all([
+      html(detailsUrl).then(page=>parseDetail(page,ipo)).catch(()=>null),
+      quoteSources(ipo),
+      previousReadings(['v8','v7','v6','v5','v4','v3','v2'].map(version=>'investorgain:detail:'+version+':'+ipo.sourceId)),
     ]);
-    return mergeGmp(ipo,detail,watch,prior);
-  }).catch(async error=>{
-    // The first request after a cache version change may need an older snapshot.
-    const watch=await quoteFallback(ipo).catch(()=>null);
-    const prior=await savedQuotes().catch(()=>[]);
-    const backup=mergeGmp(ipo,{history:[],url:ipo.url,year:Number(ipo.openDate?.slice(0,4))},watch,prior);
-    if(!backup.history.length) throw error;
-    return {...backup,source:backup.history[0].source,detailsUrl,fetchedAt:backup.history[0].observedAt||new Date().toISOString(),
-      error:'InvestorGain company details unavailable. Showing available fallback quotes.'};
+    const base=detail??{history:[],url:ipo.url,detailsUrl,year:Number(ipo.openDate?.slice(0,4))||undefined};
+    const result=mergeGmp(ipo,base,reports,prior);
+    if(detail) return result;
+    if(result.history[0]?.archived) return {...prior.find(p=>p.url===ipo.url),...result,error:'Showing the last known GMP.'};
+    if(!result.history.length) throw Error('No current company data');
+    return {...result,source:result.history[0].source,error:'InvestorGain company details unavailable. Showing dated GMP quotes.'};
   });
-  return primary;
 }

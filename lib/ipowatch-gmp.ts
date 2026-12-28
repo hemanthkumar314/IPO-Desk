@@ -33,7 +33,7 @@ function parseQuote(raw: string, dateCell: string, timeCell: string, year: numbe
   const gmp = amount(raw);
   const isoDate = quoteDate(dateCell,year);
   if (gmp == null || !isoDate) return null;
-  const time = plain(timeCell).match(/\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\b/i)?.[0] || 'Not supplied';
+  const time = plain(timeCell||dateCell).match(/\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\b/i)?.[0] || 'Not supplied';
   return {isoDate,gmp,time};
 }
 
@@ -85,7 +85,7 @@ const companyKey=(name:string)=>name.toLowerCase().replace(/\b(?:limited|ltd|ipo
 
 export async function watchFallback(issue:Issue) {
   if (!issue.openDate) return null;
-  const catalogue=await cached('ipowatch:quotes:v1',async()=>({listings:watchListings(await html(MASTER))}),900000);
+  const catalogue=await cached('ipowatch:quotes:v2',async()=>({listings:watchListings(await html(MASTER))}),900000);
   if (catalogue.stale) return null;
   const matches=catalogue.listings.filter((entry:Listing)=>
     entry.openDate===issue.openDate && companyKey(entry.name)===companyKey(issue.name));
