@@ -34,34 +34,52 @@ export function backupRows(page:string){
   return issues;
 }
 
+// Match the issue as well as the issuer: companies can return for another offer.
+function matches(a:any,b:any){
+  if(a.id===b.id) return true;
+  if(!a.openDate || a.openDate!==b.openDate) return false;
+  if(a.slug===b.slug || a.masterUrl===b.url || b.masterUrl===a.url) return true;
+  const normalize=(name:string)=>company(name).replace(/^mehtahitechindustries$/,'mehtahitech');
+  const key=normalize(a.name);
+  return Boolean(key && key===normalize(b.name));
+}
+
 export async function loadListings(primary:()=>Promise<any[]>, read:(url:string)=>Promise<string>, previous:any[]=[]){
-  try{
-    const ipos=await primary();
-    if(!ipos.length || !ipos.some(i=>i.openDate && i.closeDate)) throw Error('Missing IPO schedule');
-    for(const issue of ipos){
-      const saved=previous.find(p=>p.id.startsWith('master-') && p.openDate===issue.openDate && company(p.name)===company(issue.name));
-      if(saved) issue.id=saved.id;
-    }
-    return {ipos,source:'InvestorGain'};
-  }catch{
-    const [page,upcoming,second]=await Promise.all([read(directory),
-      read(directory+'?status=upcoming').catch(()=>''),read(directory+'?page=2').catch(()=>'')]);
-    const first=backupRows(page);
-    if(!first.length) throw Error('IPO Master list unavailable');
-    const unique=new Map<string,any>();
-    for(const entry of [...first,...backupRows(upcoming),...backupRows(second)]){
-      if(unique.has(entry.slug)) continue;
-      const saved=previous.find(p=>p.openDate===entry.openDate &&
-        (p.slug===entry.slug || company(p.name)===company(entry.name)));
-      // Keep the original identity and chart cache key, but use the backup schedule.
-      const item={...saved,...entry,id:saved?.id??entry.id,sourceId:saved?.sourceId??entry.id,
-        slug:saved?.slug??entry.slug,masterUrl:entry.url,url:saved?.url??entry.url,
-        price:entry.price??saved?.price,overallSubscription:entry.overallSubscription??saved?.overallSubscription,
-        updatedOn:null};
-      unique.set(entry.slug,item);
-    }
-    return {ipos:[...unique.values()],source:'IPO Master',sourceUrl:directory};
+  const [main,first,upcoming,second]=await Promise.all([
+    primary().catch(()=>[]),
+    read(directory).catch(()=>''),
+    read(directory+'?status=upcoming').catch(()=>''),
+    read(directory+'?page=2').catch(()=>''),
+  ]);
+  const investor=main.some(i=>i.openDate && i.closeDate)?main:[];
+  const master=[...backupRows(first),...backupRows(upcoming),...backupRows(second)];
+  if(!investor.length && !master.length) throw Error('No usable IPO schedules');
+
+  const ipos:any[]=[];
+  for(const issue of investor){
+    if(ipos.some(existing=>matches(existing,issue))) continue;
+    const saved=previous.find(p=>p.id.startsWith('master-') && matches(p,issue));
+    ipos.push({...issue,id:saved?.id??issue.id});
   }
+  for(const entry of master){
+    const existing=ipos.find(i=>matches(i,entry));
+    if(existing){
+      existing.masterUrl=entry.url;
+      existing.price??=entry.price;
+      existing.overallSubscription??=entry.overallSubscription;
+      existing.openDate??=entry.openDate;
+      existing.closeDate??=entry.closeDate;
+      continue;
+    }
+    const saved=previous.find(p=>matches(p,entry));
+    // Keep watchlist IDs and cache keys when a publisher drops a row.
+    ipos.push({...saved,...entry,id:saved?.id??entry.id,sourceId:saved?.sourceId??entry.id,
+      slug:saved?.slug??entry.slug,masterUrl:entry.url,url:saved?.url??entry.url,
+      price:entry.price??saved?.price,overallSubscription:entry.overallSubscription??saved?.overallSubscription,
+      updatedOn:null});
+  }
+  if(!investor.length) return {ipos,source:'IPO Master',sourceUrl:directory};
+  return {ipos,source:master.length?'InvestorGain + IPO Master':'InvestorGain'};
 }
 
 export async function masterPage(url:string){

@@ -17,7 +17,7 @@ Subscription status follows Indian Standard Time (IST). An IPO moves from **Upco
 
 ## Market data and GMP history
 
-IPO Desk refreshes its IPO list every 15 minutes. If InvestorGain fails or its report has no readable schedule, the dashboard switches to the [IPO Master directory](https://ipomaster.net/all-ipos) and identifies the backup above the listings. It retries InvestorGain on the next refresh. If both feeds fail, the dashboard shows the last successful list with its original fetch time when available.
+IPO Desk combines InvestorGain and [IPO Master](https://ipomaster.net/all-ipos) every 15 minutes. It matches issues by issuer and opening date, keeps InvestorGain details for shared listings, and adds issues unique to either directory. The dashboard footer identifies the available feeds. If both fail, IPO Desk shows the last successful list with its original timestamp when available.
 
 [InvestorGain](https://www.investorgain.com/report/ipo-gmp-live/331/) supplies listings, issue dates, price bands, lot sizes, subscription figures and GMP history. The importer locates report columns by their headings. On each uncached detail refresh, IPO Desk compares dated GMP readings from InvestorGain, [IPOWatch](https://ipowatch.in/), [IPOGyani](https://ipogyani.com/) and [IPO Master](https://ipomaster.net/). Each chart date uses the latest available quote in Indian Standard Time. A timed quote wins over a date-only quote on the same day. Exact ties favor live readings, then InvestorGain, IPOWatch, IPOGyani and IPO Master in that order. The dashboard shows the winning publisher and marks a saved reading as **Last known** when newer data is unavailable. The snapshot identifies the quote source and marks cached readings.
 
