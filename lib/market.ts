@@ -1,3 +1,4 @@
+import {loadListings,masterPage,masterDetails} from './list-backup';
 import {quoteSources} from './dated-gmp';
 import {cached,previousReadings} from './legacy-market';
 export {cached} from './legacy-market';
@@ -149,16 +150,27 @@ export function mergeGmp(ipo:any, detail:any, reports:Awaited<ReturnType<typeof 
   return {...detail,history,watchUrl,watchSource:latest?.source,price,lotSize:detail.lotSize??ipo.lotSize};
 }
 
-export const getMarket=()=>cached('investorgain:list:v3',async()=>({ipos:parseList(await html(MASTER)),source:'InvestorGain',sourceUrl:MASTER}));
+export const getMarket=()=>cached('investorgain:list:v3',async previous=>{
+  const list=await loadListings(async()=>parseList(await html(MASTER)),masterPage,previous?.ipos);
+  return {sourceUrl:MASTER,...list};
+});
 export async function getDetail(id:string) {
   const list=await getMarket();
   const ipo=list.ipos.find((entry:any)=>entry.id===id);
   if(!ipo) throw Error('IPO not found');
-  const detailsUrl=safeUrl('/ipo/'+ipo.slug+'/'+ipo.sourceId+'/');
+  const backupOnly=!ipo.sourceId || ipo.sourceId.startsWith('master-');
+  const detailsUrl=backupOnly?ipo.masterUrl:safeUrl('/ipo/'+ipo.slug+'/'+ipo.sourceId+'/');
   const key='investorgain:detail:v8:'+ipo.sourceId;
   return cached(key,async()=>{
     const [detail,reports,prior]=await Promise.all([
-      html(detailsUrl).then(page=>parseDetail(page,ipo)).catch(()=>null),
+      (async()=>{
+        if(!backupOnly){
+          const primary=await html(detailsUrl).then(page=>parseDetail(page,ipo)).catch(()=>null);
+          if(primary) return primary;
+        }
+        if(ipo.masterUrl) return masterPage(ipo.masterUrl).then(page=>masterDetails(page,ipo)).catch(()=>null);
+        return null;
+      })(),
       quoteSources(ipo),
       previousReadings(['v8','v7','v6','v5','v4','v3','v2'].map(version=>'investorgain:detail:'+version+':'+ipo.sourceId)),
     ]);
@@ -166,6 +178,7 @@ export async function getDetail(id:string) {
     const result=mergeGmp(ipo,base,reports,prior);
     if(detail) return result;
     if(result.history[0]?.archived) return {...prior.find(p=>p.url===ipo.url),...result,error:'Showing the last known GMP.'};
+    if(backupOnly) return {...result,error:'Some issue details are unavailable.'};
     if(!result.history.length) throw Error('No current company data');
     return {...result,source:result.history[0].source,error:'InvestorGain company details unavailable. Showing dated GMP quotes.'};
   });
