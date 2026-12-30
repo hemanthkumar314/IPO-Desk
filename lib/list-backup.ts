@@ -101,6 +101,6 @@ export function masterDetails(page:string,issue:any){
     subscription:issue.overallSubscription!=null?{overall:issue.overallSubscription,retail:null,period:'IPO Master'}:null,
     subscriptionUrl:issue.masterUrl,year:Number(issue.openDate.slice(0,4)),openDate:issue.openDate,closeDate:issue.closeDate,
     lotSize:shares?Number(shares[1].replace(/,/g,'')):issue.lotSize,
-    allotmentDate:scheduled(/allotment is expected on \w+, (\d+ \w+ \d{4})/i)||issue.allotmentDate,
-    listingDate:scheduled(/listing on \w+, (\d+ \w+ \d{4})/i)||issue.listingDate};
+    allotmentDate:scheduled(/allotment (?:is expected|was finalised) on \w+, (\d+ \w+ \d{4})/i)||issue.allotmentDate,
+    listingDate:scheduled(/(?:listing|listed)(?: on [A-Z &]+)? on \w+, (\d+ \w+ \d{4})/i)||issue.listingDate};
 }
