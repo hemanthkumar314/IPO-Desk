@@ -20,6 +20,12 @@ function reportDate(value:string, after?:string|null) {
   const raw=plain(value).split('GMP:')[0].trim();
   const year=after ? Number(after.slice(0,4)) : new Date().getFullYear();
   const iso=date(raw,year);
+  // A January refresh can still include December issues from the prior year.
+  if (!after && iso && !/\b\d{4}\b/.test(raw)) {
+    const delta=Date.parse(iso)-Date.now();
+    if(delta>183*86400000) return date(raw,year-1);
+    if(delta< -183*86400000) return date(raw,year+1);
+  }
   if (after && iso && iso<after && !/\b\d{4}\b/.test(raw)) return date(raw,year+1);
   return iso;
 }
@@ -39,8 +45,9 @@ export function parseList(source:string) {
       const cells=[...row[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(match=>match[1]);
       const read=(name:string)=>cells[index(name)]||'';
       const company=cells[nameColumn]||'';
-      const link=company.match(/href=["']([^"']*\/gmp\/([^/]+)\/(\d+)\/)["'][^>]*>([\s\S]*?)<\/a>/i);
+      const link=company.match(/href=["']([^"']*\/(?:gmp|ipo)\/([^/]+)\/(\d+)\/)["'][^>]*>([\s\S]*?)<\/a>/i);
       if(!link) continue;
+      safeUrl(link[1]);
       const sourceId=link[3];
       const price=num(cells[priceColumn]);
       const premium=plain(cells[gmpColumn]||'').split('(')[0];
@@ -56,7 +63,7 @@ export function parseList(source:string) {
         price,gmp,gain:price&&gmp!=null?gmp/price*100:null,lotSize:num(read('lot')),
         openDate,closeDate,allotmentDate,listingDate:reportDate(read('listing'),allotmentDate||closeDate||openDate),
         updatedOn:plain(read('updatedon')),overallSubscription:num(read('sub')),
-        url:safeUrl(link[1]),trend:'flat',source:'InvestorGain'
+        url:safeUrl('/gmp/'+link[2]+'/'+sourceId+'/'),trend:'flat',source:'InvestorGain'
       });
     }
   }
